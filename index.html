@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Dataset Calculator — Demo</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="calculator" role="application" aria-label="Calculator using dataset example">
+    <div class="top-row">
+      <div class="brand">
+        <div class="logo">DS</div>
+        <div>
+          <div class="title">Dataset Calculator</div>
+          <div class="subtitle">Using <code>dataset</code> on buttons • Safe eval</div>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-weight:600;color:var(--muted);font-size:12px">Demo</div>
+        <div style="font-size:11px;color:var(--muted);">No typing required — use buttons</div>
+      </div>
+    </div>
+
+    <div class="display" id="displayArea" aria-live="polite">
+      <div id="expression" class="expression" aria-hidden="false"></div>
+      <div id="result" class="result" aria-hidden="false">0</div>
+    </div>
+
+    <div class="keys" role="group" aria-label="Calculator keys">
+      <button class="btn clear" data-value="C" aria-label="Clear" title="Clear">C</button>
+      <button class="btn" data-value="(" aria-label="Open parenthesis">(</button>
+      <button class="btn" data-value=")" aria-label="Close parenthesis">)</button>
+      <button class="btn operator" data-value="/" aria-label="Divide">÷</button>
+
+      <button class="btn" data-value="7" aria-label="Seven">7</button>
+      <button class="btn" data-value="8" aria-label="Eight">8</button>
+      <button class="btn" data-value="9" aria-label="Nine">9</button>
+      <button class="btn operator" data-value="*" aria-label="Multiply">×</button>
+
+      <button class="btn" data-value="4" aria-label="Four">4</button>
+      <button class="btn" data-value="5" aria-label="Five">5</button>
+      <button class="btn" data-value="6" aria-label="Six">6</button>
+      <button class="btn operator" data-value="-" aria-label="Minus">−</button>
+
+      <button class="btn" data-value="1" aria-label="One">1</button>
+      <button class="btn" data-value="2" aria-label="Two">2</button>
+      <button class="btn" data-value="3" aria-label="Three">3</button>
+      <button class="btn operator" data-value="+" aria-label="Plus">+</button>
+
+      <button class="btn" data-value="0" aria-label="Zero">0</button>
+      <button class="btn" data-value="." aria-label="Dot">.</button>
+      <button class="btn equal" data-value="=" aria-label="Equals">=</button>
+    </div>
+
+    <div class="hint">Tip: Buttons expose their value via <code>button.dataset.value</code>. The code validates permitted characters before calling <code>eval</code>.</div>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
