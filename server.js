@@ -2,19 +2,33 @@ const express = require('express');
 const bodyParser = require('body-parser');
 const jwt = require('jsonwebtoken');
 const path = require('path');
+const sqlite3 = require('sqlite3').verbose();
+const bcrypt = require('bcrypt');
 
 const app = express();
 app.use(bodyParser.json());
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret';
 const PORT = process.env.PORT || 3000;
+const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'data.sqlite');
 
-// In-memory user store (demo). Structure: { username: { pass: '...', history: [...] } }
-const users = {};
-
-function ensureUser(u){
-  if(!users[u]) users[u] = { pass: null, history: [] };
-}
+// Init sqlite DB
+const db = new sqlite3.Database(DB_FILE);
+db.serialize(() => {
+  db.run(`CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    passhash TEXT NOT NULL
+  )`);
+  db.run(`CREATE TABLE IF NOT EXISTS history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    expr TEXT NOT NULL,
+    res TEXT,
+    created INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+    FOREIGN KEY(user_id) REFERENCES users(id)
+  )`);
+});
 
 function authMiddleware(req, res, next){
   const auth = req.headers.authorization;
@@ -25,52 +39,90 @@ function authMiddleware(req, res, next){
   try{
     const payload = jwt.verify(token, JWT_SECRET);
     req.user = payload.user;
-    ensureUser(req.user);
     next();
   }catch(e){
     return res.status(401).json({ error: 'Invalid token' });
   }
 }
 
-// Login: accepts any non-empty credentials in this demo
+// Register
+app.post('/api/register', (req, res) => {
+  const { user, pass } = req.body || {};
+  if(!user || !pass) return res.status(400).json({ error: 'Missing user or pass' });
+  const saltRounds = 10;
+  bcrypt.hash(pass, saltRounds).then(hash => {
+    const stmt = db.prepare('INSERT INTO users(username, passhash) VALUES(?,?)');
+    stmt.run(user, hash, function(err){
+      if(err) return res.status(400).json({ error: 'User exists' });
+      const token = jwt.sign({ user }, JWT_SECRET, { expiresIn: '7d' });
+      res.json({ token, user });
+    });
+  }).catch(()=>res.status(500).json({ error: 'Hash error' }));
+});
+
+// Login
 app.post('/api/login', (req, res) => {
   const { user, pass } = req.body || {};
   if(!user || !pass) return res.status(400).json({ error: 'Missing user or pass' });
-  ensureUser(user);
-  users[user].pass = pass; // demo only — do NOT store plaintext in production
-  const token = jwt.sign({ user }, JWT_SECRET, { expiresIn: '7d' });
-  return res.json({ token, user });
+  db.get('SELECT id, passhash FROM users WHERE username = ?', [user], (err, row) => {
+    if(err) return res.status(500).json({ error: 'DB error' });
+    if(!row) return res.status(401).json({ error: 'Invalid credentials' });
+    bcrypt.compare(pass, row.passhash).then(ok => {
+      if(!ok) return res.status(401).json({ error: 'Invalid credentials' });
+      const token = jwt.sign({ user }, JWT_SECRET, { expiresIn: '7d' });
+      res.json({ token, user });
+    }).catch(()=>res.status(500).json({ error: 'Compare error' }));
+  });
 });
 
 app.post('/api/logout', authMiddleware, (req, res) => {
-  // stateless token demo — client can just discard token
   res.json({ ok: true });
 });
 
+// History endpoints
 app.get('/api/history', authMiddleware, (req, res) => {
-  const u = req.user;
-  res.json(users[u].history || []);
+  const user = req.user;
+  db.get('SELECT id FROM users WHERE username = ?', [user], (err, row) => {
+    if(err || !row) return res.json([]);
+    db.all('SELECT expr as e, res as r, created as t FROM history WHERE user_id = ? ORDER BY created DESC LIMIT 200', [row.id], (err2, rows) => {
+      if(err2) return res.status(500).json({ error: 'DB error' });
+      res.json(rows || []);
+    });
+  });
 });
 
 app.post('/api/history', authMiddleware, (req, res) => {
-  const u = req.user;
+  const user = req.user;
   const { e, r } = req.body || {};
   if(!e) return res.status(400).json({ error: 'Missing expression' });
-  const item = { e: String(e), r: String(r || ''), t: Date.now() };
-  users[u].history.unshift(item);
-  if(users[u].history.length > 200) users[u].history.length = 200;
-  res.json(item);
+  db.get('SELECT id FROM users WHERE username = ?', [user], (err, row) => {
+    if(err || !row) return res.status(400).json({ error: 'User not found' });
+    const stmt = db.prepare('INSERT INTO history(user_id, expr, res, created) VALUES(?,?,?,strftime("%s","now"))');
+    stmt.run(row.id, e, r || '', function(err2){
+      if(err2) return res.status(500).json({ error: 'DB error' });
+      res.json({ id: this.lastID, e, r });
+    });
+  });
 });
 
 app.delete('/api/history', authMiddleware, (req, res) => {
-  const u = req.user;
-  users[u].history = [];
-  res.json({ ok: true });
+  const user = req.user;
+  db.get('SELECT id FROM users WHERE username = ?', [user], (err, row) => {
+    if(err || !row) return res.status(400).json({ error: 'User not found' });
+    db.run('DELETE FROM history WHERE user_id = ?', [row.id], function(err2){
+      if(err2) return res.status(500).json({ error: 'DB error' });
+      res.json({ ok: true });
+    });
+  });
 });
 
-// Serve static files (the app)
+// Serve static files
 app.use(express.static(path.join(__dirname)));
 
-app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
-});
+if(require.main === module){
+  app.listen(PORT, () => {
+    console.log(`Server running on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;
