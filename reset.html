@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Password Reset</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main style="max-width:560px;margin:40px auto;padding:20px">
+    <div class="login-modal" style="margin:0 auto;">
+      <div class="login-brand"><div class="login-badge">DS</div><div><div class="login-title">Password Reset</div><div class="login-note">Request or apply a reset token.</div></div></div>
+
+      <div id="requestArea" style="margin-top:12px">
+        <label>Email or username<br><input id="reqUser" placeholder="you@example.com"></label>
+        <div style="display:flex;justify-content:flex-end;margin-top:10px"><button id="reqBtn" class="btn">Request Reset</button></div>
+        <div id="reqStatus" style="margin-top:10px;color:var(--muted)"></div>
+      </div>
+
+      <hr style="margin:18px 0"/>
+
+      <div id="applyArea">
+        <label>Token<br><input id="tokenInput" placeholder="paste token or use link param"></label>
+        <label>New password<br><input id="newPass" type="password" placeholder="New password"></label>
+        <div style="display:flex;justify-content:flex-end;margin-top:10px"><button id="applyBtn" class="btn">Apply Reset</button></div>
+        <div id="applyStatus" style="margin-top:10px;color:var(--muted)"></div>
+      </div>
+
+    </div>
+  </main>
+
+  <script>
+    (function(){
+      const params = new URLSearchParams(location.search);
+      const qtoken = params.get('token');
+      const tokenInput = document.getElementById('tokenInput');
+      if(qtoken) tokenInput.value = qtoken;
+
+      document.getElementById('reqBtn').addEventListener('click', async ()=>{
+        const u = document.getElementById('reqUser').value.trim();
+        const s = document.getElementById('reqStatus');
+        s.textContent = '';
+        if(!u){ s.textContent = 'Enter username or email'; return; }
+        try{
+          const r = await fetch('/api/request-reset', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ user: u }) });
+          const j = await r.json();
+          if(r.ok) s.textContent = 'If found, reset email sent.'; else s.textContent = j.error || 'Error';
+        }catch(e){ s.textContent = 'Network error'; }
+      });
+
+      document.getElementById('applyBtn').addEventListener('click', async ()=>{
+        const token = tokenInput.value.trim();
+        const pass = document.getElementById('newPass').value.trim();
+        const s = document.getElementById('applyStatus');
+        s.textContent = '';
+        if(!token || !pass){ s.textContent = 'Token and password required'; return; }
+        try{
+          const r = await fetch('/api/reset', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ token, pass }) });
+          const j = await r.json();
+          if(r.ok){ s.textContent = 'Password reset. You can now log in.'; setTimeout(()=>location.href='/',1200); } else s.textContent = j.error || 'Error';
+        }catch(e){ s.textContent = 'Network error'; }
+      });
+    })();
+  </script>
+</body>
+</html>

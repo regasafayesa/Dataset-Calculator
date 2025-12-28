@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Verify Account</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main style="max-width:560px;margin:60px auto;padding:20px">
+    <div class="login-modal" style="margin:0 auto;">
+      <div class="login-brand"><div class="login-badge">DS</div><div><div class="login-title">Verify Account</div><div class="login-note">We will verify your account token.</div></div></div>
+      <div id="status" style="margin-top:12px;color:var(--muted)">Checking token…</div>
+      <div style="margin-top:12px">
+        <button id="okBtn" class="btn" style="display:none">Go to App</button>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (async function(){
+      const params = new URLSearchParams(location.search);
+      const token = params.get('token');
+      const status = document.getElementById('status');
+      const okBtn = document.getElementById('okBtn');
+      if(!token){ status.textContent = 'Missing token.'; return; }
+      try{
+        const res = await fetch('/api/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+        const data = await res.json();
+        if(res.ok){ status.textContent = 'Verified. You can now log in.'; okBtn.style.display = 'inline-block'; okBtn.addEventListener('click', ()=> location.href = '/'); }
+        else { status.textContent = data.error || 'Verification failed.'; }
+      }catch(e){ status.textContent = 'Network error'; }
+    })();
+  </script>
+</body>
+</html>
