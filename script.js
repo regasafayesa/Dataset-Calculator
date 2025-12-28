@@ -1,29 +1,46 @@
-(function(){
-	const expressionEl = document.getElementById('expression');
-	const resultEl = document.getElementById('result');
-	const keys = document.querySelectorAll('.btn');
-	const copyBtn = document.getElementById('copyBtn');
-	const toggleHistoryBtn = document.getElementById('toggleHistory');
-	const historyPanel = document.getElementById('historyPanel');
-	const historyList = document.getElementById('historyList');
-	const clearHistoryBtn = document.getElementById('clearHistory');
-
-	const loginOverlay = document.getElementById('loginOverlay');
-	const loginForm = document.getElementById('loginForm');
-	const loginUserInput = document.getElementById('loginUser');
-	const logoutBtn = document.getElementById('logoutBtn');
-	const userLabel = document.getElementById('userLabel');
-
-	const calcEl = document.querySelector('.calculator');
-	let authUser = localStorage.getItem('calc_user') || null;
-	let history = JSON.parse(localStorage.getItem('calc_history') || '[]');
-
-	function updateAuthUI(){
-		if(authUser){
-			if(loginOverlay) loginOverlay.setAttribute('hidden','');
-			if(calcEl) calcEl.removeAttribute('hidden');
-			if(logoutBtn) logoutBtn.removeAttribute('hidden');
-			if(userLabel) userLabel.textContent = authUser;
+	if(loginForm){
+		loginForm.addEventListener('submit', (ev)=>{
+			ev.preventDefault();
+			const u = (loginUserInput.value || '').trim();
+			const p = (document.getElementById('loginPass').value || '').trim();
+			if(!u || !p){
+				if(loginOverlay) loginOverlay.classList.add('shake');
+				setTimeout(()=>loginOverlay && loginOverlay.classList.remove('shake'),400);
+				return;
+			}
+			// call server
+			fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: u, pass: p }) })
+				.then(r => { if(!r.ok) throw new Error('auth'); return r.json(); })
+				.then(data => {
+					token = data.token;
+					authUser = data.user;
+					localStorage.setItem('calc_token', token);
+					localStorage.setItem('calc_user', authUser);
+					updateAuthUI();
+					renderHistory();
+				})
+				.catch(()=>{
+					if(loginOverlay) loginOverlay.classList.add('shake');
+					setTimeout(()=>loginOverlay && loginOverlay.classList.remove('shake'),400);
+				});
+		});
+	}
+					history = data || [];
+					if(loginOverlay) loginOverlay.setAttribute('hidden','');
+					if(calcEl) calcEl.removeAttribute('hidden');
+					if(logoutBtn) logoutBtn.removeAttribute('hidden');
+					if(userLabel) userLabel.textContent = authUser;
+					renderHistory();
+				})
+				.catch(()=>{
+					localStorage.removeItem('calc_token');
+					token = null; authUser = null;
+					if(loginOverlay) loginOverlay.removeAttribute('hidden');
+					if(calcEl) calcEl.setAttribute('hidden','');
+					if(logoutBtn) logoutBtn.setAttribute('hidden','');
+					if(userLabel) userLabel.textContent = '';
+					if(loginUserInput) loginUserInput.focus();
+				});
 		}else{
 			if(loginOverlay) loginOverlay.removeAttribute('hidden');
 			if(calcEl) calcEl.setAttribute('hidden','');
@@ -97,15 +114,45 @@
 	function saveHistoryItem(e, r){
 		try{
 			const item = {e: String(e), r: String(r), t: Date.now()};
-			history.unshift(item);
-			if(history.length > 50) history.length = 50;
-			localStorage.setItem('calc_history', JSON.stringify(history));
-			renderHistory();
-		}catch(_){}
+			// try server first
+			if(token){
+				fetch('/api/history', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+					body: JSON.stringify({ e: item.e, r: item.r })
+				}).then(r=>{
+					if(r.ok) return r.json();
+					throw new Error('server');
+				}).then(saved => {
+					// refresh from server
+					return fetch('/api/history', { headers: { Authorization: 'Bearer ' + token } });
+				}).then(r=>r.json()).then(arr=>{ history = arr || []; localStorage.setItem('calc_history', JSON.stringify(history)); renderHistory(); }).catch(()=>{
+					// fallback to local
+					history.unshift(item);
+					if(history.length > 50) history.length = 50;
+					localStorage.setItem('calc_history', JSON.stringify(history));
+					renderHistory();
+				});
+			}else{
+				history.unshift(item);
+				if(history.length > 50) history.length = 50;
+				localStorage.setItem('calc_history', JSON.stringify(history));
+				renderHistory();
+			}
+		}catch(_){}}
 	}
 
 	function renderHistory(){
 		historyList.innerHTML = '';
+		if(token){
+			fetch('/api/history', { headers: { Authorization: 'Bearer ' + token } }).then(r=>{
+				if(!r.ok) throw new Error('no');
+				return r.json();
+			}).then(arr => { history = arr || []; localStorage.setItem('calc_history', JSON.stringify(history)); fillHistoryList(); }).catch(()=>{ fillHistoryList(); });
+		}else fillHistoryList();
+	}
+
+	function fillHistoryList(){
 		history.forEach((it, idx) => {
 			const li = document.createElement('li');
 			li.tabIndex = 0;
@@ -348,8 +395,12 @@
 	if(logoutBtn){
 		logoutBtn.addEventListener('click', ()=>{
 			localStorage.removeItem('calc_user');
-			authUser = null;
-			updateAuthUI();
+			localStorage.removeItem('calc_token');
+			authUser = null; token = null;
+			// try server logout (best-effort)
+			fetch('/api/logout', { method: 'POST', headers: { Authorization: token ? 'Bearer ' + token : '' } }).finally(()=>{
+				updateAuthUI();
+			});
 		});
 	}
 
